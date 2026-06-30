@@ -43,11 +43,13 @@ class TestPIDCore(unittest.TestCase):
             u = c.update(1.0, 0.0, 0.1)
         self.assertAlmostEqual(u, 1.0)
 
-    def test_pd_has_no_integral_action(self):
-        c = PD(2.0, 1.0)
-        for _ in range(10):
-            c.update(1.0, 0.0, 0.1)
-        self.assertEqual(c.integral, 0.0)
+    def test_pd_leaves_steady_state_error(self):
+        # A PD controller has no integral action, so - like pure P - it leaves
+        # the residual error Kp*K / (1 + Kp*K) = 2/3 on a PT1 plant.
+        c = PD(2.0, 0.5)
+        y = simulate_pt1(c)
+        self.assertAlmostEqual(y, 2.0 / 3.0, places=2)
+        self.assertEqual(c.integral, 0.0)  # integrator never accumulates
 
     def test_pi_removes_steady_state_error(self):
         y = simulate_pt1(PI(2.0, 1.5))
@@ -72,6 +74,11 @@ class TestSaturationAndWindup(unittest.TestCase):
         u = c.update(100.0, 0.0, 0.1)
         self.assertLessEqual(u, 1.0)
         self.assertGreaterEqual(u, -1.0)
+
+    def test_inverted_limits_raise(self):
+        c = PI(1.0, 1.0)
+        with self.assertRaises(ValueError):
+            c.set_output_limits(1.0, -1.0)
 
     def test_clamp_bounds_integrator(self):
         with_aw = PI(1.0, 5.0)

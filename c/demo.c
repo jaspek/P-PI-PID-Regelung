@@ -69,6 +69,11 @@ static Metrics run_loop(const char *title, PIDController *ctrl,
     int settled_idx = steps - 1;
     int k;
 
+    if (!y) {
+        fprintf(stderr, "run_loop: out of memory\n");
+        return m;
+    }
+
     for (k = 0; k < steps; ++k) {
         double meas = plant.y;
         double u = pid_update(ctrl, setpoint, meas, dt);
@@ -106,6 +111,10 @@ static void run_onoff(const char *title,
     PT1 plant = { 1.0, 2.0, 0.0 };
     double *y = (double *)calloc((size_t)steps, sizeof(double));
     int k;
+    if (!y) {
+        fprintf(stderr, "run_onoff: out of memory\n");
+        return;
+    }
     for (k = 0; k < steps; ++k) {
         double u = law(ctrl, setpoint, plant.y);
         y[k] = pt1_step(&plant, u, dt);

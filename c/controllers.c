@@ -58,6 +58,11 @@ PIDController pid_make_std(double kp, double ti, double td)
 
 void pid_set_output_limits(PIDController *c, double out_min, double out_max)
 {
+    /* Reject an inverted range (a programming error) and leave the existing
+     * limits untouched, mirroring the precondition the Python port enforces
+     * with a ValueError. */
+    if (out_min > out_max)
+        return;
     c->out_min = out_min;
     c->out_max = out_max;
 }

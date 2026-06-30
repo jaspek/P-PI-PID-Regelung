@@ -146,6 +146,101 @@ static void test_derivative_kick(void)
     CHECK(u_kick > u_nokick, "derivative-on-error kicks, on-measurement does not");
 }
 
+/* A pure PD loop, like P, keeps a non-zero steady-state error */
+static void test_pd_steady_state_error(void)
+{
+    PIDController c = pd_make(2.0, 0.5);
+    double K = 1.0, T = 2.0, y = 0.0, dt = 0.02, w = 1.0;
+    int k;
+    printf("[PD steady state]\n");
+    for (k = 0; k < 4000; ++k) {
+        double u = pid_update(&c, w, y, dt);
+        y += (dt / T) * (K * u - y);
+    }
+    /* no integral action -> same residual as P: 2/3 */
+    CHECK(CLOSE(y, 2.0 / 3.0, 1e-2), "PD leaves residual error ~ 2/3");
+    CHECK(c.integral == 0.0, "PD never accumulates the integrator");
+}
+
+/* Back-calculation also bounds the integrator under saturation */
+static void test_back_calculation(void)
+{
+    PIDController c = pi_make(1.0, 5.0);
+    int k;
+    pid_set_output_limits(&c, -1.0, 1.0);
+    c.antiwindup = PID_AW_BACK_CALC;
+    c.kaw = 1.0;
+    printf("[back-calculation]\n");
+    for (k = 0; k < 200; ++k) pid_update(&c, 10.0, 0.0, 0.1);
+    CHECK(fabs(c.integral) < 5.0, "back-calculation keeps integrator bounded");
+}
+
+/* The derivative low-pass attenuates the D action on a step */
+static void test_derivative_filter(void)
+{
+    PIDController raw  = pid_make(0.0, 0.0, 1.0);
+    PIDController filt = pid_make(0.0, 0.0, 1.0);
+    double u_raw, u_filt;
+    filt.tau_d = 1.0;
+    printf("[derivative filter]\n");
+    pid_update(&raw,  0.0, 0.0, 0.1);
+    pid_update(&filt, 0.0, 0.0, 0.1);
+    u_raw  = pid_update(&raw,  1.0, 0.0, 0.1);
+    u_filt = pid_update(&filt, 1.0, 0.0, 0.1);
+    CHECK(fabs(u_filt) < fabs(u_raw), "tau_d filter attenuates the derivative");
+}
+
+/* Two-position inverted mode (cooling) reacts to overshoot */
+static void test_two_position_invert(void)
+{
+    TwoPositionController c = two_pos_make(0.0, 1.0, 0.2);
+    c.invert = 1;
+    printf("[two-position cooling]\n");
+    CHECK(CLOSE(two_pos_update(&c, 1.0, 2.0), 1.0, 1e-12), "too hot -> cool on");
+    CHECK(CLOSE(two_pos_update(&c, 1.0, 0.0), 0.0, 1e-12), "cold -> cool off");
+}
+
+/* reset() clears the integrator and history */
+static void test_reset(void)
+{
+    PIDController c = pi_make(1.0, 1.0);
+    int k;
+    printf("[reset]\n");
+    for (k = 0; k < 10; ++k) pid_update(&c, 1.0, 0.0, 0.1);
+    CHECK(c.integral != 0.0, "integrator accumulates before reset");
+    pid_reset(&c);
+    CHECK(c.integral == 0.0, "reset clears the integrator");
+}
+
+/* Factory helpers wire the gains as documented */
+static void test_factories(void)
+{
+    PIDController p   = p_make(1.0);
+    PIDController i   = i_make(2.0);
+    PIDController pi  = pi_make(1.0, 2.0);
+    PIDController pd  = pd_make(1.0, 3.0);
+    PIDController pid = pid_make(1.0, 2.0, 3.0);
+    PIDController std = pid_make_std(2.0, 2.0, 0.5);  /* -> ki=1, kd=1 */
+    printf("[factories]\n");
+    CHECK(p.kp == 1.0 && p.ki == 0.0 && p.kd == 0.0, "p_make");
+    CHECK(i.kp == 0.0 && i.ki == 2.0 && i.kd == 0.0, "i_make");
+    CHECK(pi.kp == 1.0 && pi.ki == 2.0, "pi_make");
+    CHECK(pd.kp == 1.0 && pd.kd == 3.0, "pd_make");
+    CHECK(pid.kp == 1.0 && pid.ki == 2.0 && pid.kd == 3.0, "pid_make");
+    CHECK(CLOSE(std.ki, 1.0, 1e-12) && CLOSE(std.kd, 1.0, 1e-12),
+          "pid_make_std converts standard form");
+}
+
+/* An inverted output range is rejected, leaving the limits unchanged */
+static void test_output_limit_validation(void)
+{
+    PIDController c = pi_make(1.0, 1.0);
+    printf("[limit validation]\n");
+    pid_set_output_limits(&c, 1.0, -1.0);  /* invalid: ignored */
+    CHECK(c.out_min == -INFINITY && c.out_max == INFINITY,
+          "inverted limits are ignored");
+}
+
 int main(void)
 {
     printf("Running C controller tests...\n");
@@ -153,11 +248,18 @@ int main(void)
     test_i();
     test_pi_no_steady_state_error();
     test_p_has_steady_state_error();
+    test_pd_steady_state_error();
     test_saturation();
     test_anti_windup();
-    test_two_position();
-    test_three_position();
+    test_back_calculation();
+    test_derivative_filter();
     test_derivative_kick();
+    test_two_position();
+    test_two_position_invert();
+    test_three_position();
+    test_reset();
+    test_factories();
+    test_output_limit_validation();
 
     printf("\n%s\n", failures == 0 ? "ALL TESTS PASSED" : "SOME TESTS FAILED");
     return failures == 0 ? 0 : 1;

@@ -73,7 +73,9 @@ PIDController pd_make(double kp, double kd);     /* PD      */
  * Pass ti <= 0 to drop the I part, td <= 0 to drop the D part. */
 PIDController pid_make_std(double kp, double ti, double td);
 
-/* Configure output saturation (and thereby enable anti-windup effect). */
+/* Configure output saturation (and thereby enable the anti-windup effect).
+ * Precondition: out_min <= out_max; an inverted range is ignored (the Python
+ * port raises ValueError for the same misuse). */
 void pid_set_output_limits(PIDController *c, double out_min, double out_max);
 
 /* Clear all internal state (integrator, derivative, history). */

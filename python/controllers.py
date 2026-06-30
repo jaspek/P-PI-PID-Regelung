@@ -109,7 +109,11 @@ class PIDController:
         return self._integral
 
     def set_output_limits(self, out_min: float, out_max: float) -> None:
-        """Configure output saturation (and thereby the anti-windup effect)."""
+        """Configure output saturation (and thereby the anti-windup effect).
+
+        Precondition: ``out_min <= out_max``. Raises :class:`ValueError` on an
+        inverted range (the C port ignores the call for the same misuse).
+        """
         if out_min > out_max:
             raise ValueError("out_min must not exceed out_max")
         self.out_min = out_min
