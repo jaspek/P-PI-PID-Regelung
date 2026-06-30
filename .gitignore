@@ -1,0 +1,16 @@
+# C build artifacts
+c/demo
+c/test_controllers
+*.o
+*.out
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# demo outputs
+*.png
+*.csv

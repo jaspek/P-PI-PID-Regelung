@@ -1,0 +1,6 @@
+# The library and its tests use the Python standard library only.
+#
+# matplotlib is OPTIONAL - it is only needed if you want demo.py --plot to
+# render step_responses.png. Everything else (including the ASCII plots and
+# the full test suite) works without it.
+matplotlib>=3.5 ; python_version >= "3.8"
